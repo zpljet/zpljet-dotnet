@@ -14,7 +14,7 @@
     <Authors>ZPLJet</Authors>
     <Description>Official .NET SDK for the ZPLJet API — fast ZPL to PDF/PNG conversion. Typed errors, automatic retries, zero dependencies on modern .NET.</Description>
     <PackageTags>zpl;zebra;pdf;png;label;shipping-label;barcode;printing;zpljet</PackageTags>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageProjectUrl>https://zpljet.com/docs</PackageProjectUrl>
     <RepositoryUrl>https://github.com/zpljet/zpljet-dotnet</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <!-- System.Text.Json ships in-box on net8.0; only older targets need the package. -->

@@ -4,7 +4,7 @@ Official .NET SDK for the [ZPLJet](https://zpljet.com) API — fast ZPL → PDF/
 
 [![NuGet](https://img.shields.io/nuget/v/ZplJet.svg)](https://www.nuget.org/packages/ZplJet)
 [![CI](https://github.com/zpljet/zpljet-dotnet/actions/workflows/ci.yml/badge.svg)](https://github.com/zpljet/zpljet-dotnet/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/zpljet/zpljet-dotnet/blob/main/LICENSE)
 
 - **Zero dependencies** on modern .NET (a single `System.Text.Json` reference on `netstandard2.0` only)
 - **Fully documented** — XML docs on every public member, typed results and exceptions
@@ -29,7 +29,6 @@ using var zpljet = new ZplJetClient(Environment.GetEnvironmentVariable("ZPLJET_A
 LabelData label = await zpljet.ConvertAsync(
     new ConvertRequest("^XA^FO50,50^A0N,50,50^FDHello^FS^XZ"));
 
-// label.Data is the raw PDF bytes — nothing is stored server-side.
 await File.WriteAllBytesAsync("label.pdf", label.Data);
 ```
 
@@ -41,17 +40,15 @@ await File.WriteAllBytesAsync("label.pdf", label.Data);
 
 ### Convert to PDF or PNG
 
-`ConvertRequest` covers the data-mode conversion parameters; unset values use
-the API defaults. Hosted URL output is exposed separately as
-`ConvertToUrlAsync`, not as an `Output` field:
+Unset values use API defaults. Use `ConvertToUrlAsync` for hosted output.
 
 ```csharp
 LabelData label = await zpljet.ConvertAsync(new ConvertRequest(zpl)
 {
-    Format = LabelFormat.Png,  // Pdf (default) | Png
-    Dpmm = Dpmm.D12,           // D6 | D8 (default, 203 dpi) | D12 (300 dpi) | D24 (600 dpi)
-    WidthMm = 101.6,           // label width, default 4 in
-    HeightMm = 152.4,          // label height, default 6 in
+    Format = LabelFormat.Png,
+    Dpmm = Dpmm.D12,
+    WidthMm = 101.6,
+    HeightMm = 152.4,
 });
 
 label.Data;        // byte[] — the file
@@ -61,9 +58,8 @@ label.Id;          // conversion id (shows up in your dashboard)
 
 ### Hosted URLs (paid plans)
 
-`ConvertToUrlAsync` has ZPLJet host the file and returns a public link
-instead of the bytes. Files are retained for your account's retention window
-(a dashboard setting, up to your plan's maximum).
+`ConvertToUrlAsync` returns a hosted public link. Retention follows the account
+setting and plan limit.
 
 ```csharp
 HostedLabel hosted = await zpljet.ConvertToUrlAsync(new ConvertRequest(zpl));
@@ -94,7 +90,7 @@ catch (QuotaExceededException ex)
 }
 catch (RateLimitException ex)
 {
-    Console.WriteLine($"Rate limited — retry after {ex.RetryAfter}"); // already auto-retried
+    Console.WriteLine($"Rate limited — retry after {ex.RetryAfter}");
 }
 catch (ConversionFailedException ex)
 {
@@ -102,7 +98,7 @@ catch (ConversionFailedException ex)
 }
 catch (ApiConnectionException ex)
 {
-    Console.WriteLine($"Network problem: {ex.Message}"); // already auto-retried
+    Console.WriteLine($"Network problem: {ex.Message}");
 }
 ```
 
@@ -126,13 +122,9 @@ All of these extend `ZplJetException`, and every HTTP error carries `Status`,
 
 ### Retries
 
-Rate limits (429), transient server errors (5xx), timeouts, and network
-failures are retried automatically — up to 2 times by default, with
-exponential backoff, honoring the server's `Retry-After`. A 503
-`service_unavailable` means the render engine is temporarily unavailable; the
-request was not charged against quota. A 502
-`conversion_failed` is **not** retried: it means the engine rejected the ZPL
-itself, so a retry would fail identically.
+Rate limits, transient 5xx responses, timeouts, and network failures retry up
+to twice by default. Retries use exponential backoff and honor `Retry-After`.
+`conversion_failed` is never retried.
 
 ### Timeouts & cancellation
 
@@ -142,11 +134,11 @@ Each attempt has a 60-second timeout by default, and every method takes a
 ```csharp
 using var zpljet = new ZplJetClient(new ZplJetClientOptions
 {
-    ApiKey = "zpl_…",                          // required
-    BaseUrl = "https://api.zpljet.com",        // default
-    Timeout = TimeSpan.FromSeconds(10),        // per-attempt timeout
-    MaxRetries = 5,                            // automatic retries
-    HttpMessageHandler = myHandler,            // optional proxy/test handler
+    ApiKey = "zpl_…",
+    BaseUrl = "https://api.zpljet.com",
+    Timeout = TimeSpan.FromSeconds(10),
+    MaxRetries = 5,
+    HttpMessageHandler = myHandler,
 });
 
 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -158,23 +150,21 @@ cancellation surfaces as `OperationCanceledException` and is never retried.
 
 ## Examples
 
-Runnable examples live in [`examples/`](./examples):
+Runnable examples live in [`examples/`](https://github.com/zpljet/zpljet-dotnet/tree/main/examples):
 
 ```sh
 ZPLJET_API_KEY=zpl_… dotnet run --project examples/ZplJet.Examples -- pdf
-# commands: pdf | png | hosted | errors | batch
 ```
 
 ## Contributing & development
 
 ```sh
-dotnet build          # builds net8.0 + netstandard2.0
-dotnet test           # unit tests (no network)
+dotnet build
+dotnet test
 
-# End-to-end tests against the live API (uses your quota):
 ZPLJET_API_KEY=zpl_… dotnet test --filter Category=E2E
 ```
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](https://github.com/zpljet/zpljet-dotnet/blob/main/LICENSE)

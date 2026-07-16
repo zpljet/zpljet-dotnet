@@ -28,20 +28,11 @@ namespace ZplJet
         Png,
     }
 
-    /// <summary>
-    /// Parameters for <c>POST /v1/convert</c>. Unset optional values are
-    /// omitted from the request so the API defaults apply — see
-    /// https://zpljet.com/docs/api-reference for the canonical reference.
-    /// </summary>
+    /// <summary>Parameters for <c>POST /v1/convert</c>. Unset values use API defaults.</summary>
     public sealed class ConvertRequest
     {
         /// <summary>Creates a request for the given ZPL.</summary>
-        /// <param name="zpl">
-        /// Raw ZPL — one or more <c>^XA…^XZ</c> label blocks. Must start with
-        /// <c>^XA</c> (or <c>~DG</c>) and end with <c>^XZ</c>. Graphics must
-        /// use uncompressed ASCII <c>^GF</c>/<c>~DG</c> data, up to 256 KB
-        /// decoded. Max 512 KB total.
-        /// </param>
+        /// <param name="zpl">Raw ZPL. Maximum 512 KB.</param>
         public ConvertRequest(string zpl)
         {
             if (string.IsNullOrEmpty(zpl))
@@ -67,10 +58,7 @@ namespace ZplJet
         public LabelFormat? Format { get; set; }
     }
 
-    /// <summary>
-    /// Result of <see cref="ZplJetClient.ConvertAsync"/> — the raw file bytes.
-    /// Nothing is stored server-side.
-    /// </summary>
+    /// <summary>Raw result from <see cref="ZplJetClient.ConvertAsync"/>.</summary>
     public sealed class LabelData
     {
         internal LabelData(byte[] data, string contentType, string id)
@@ -90,10 +78,7 @@ namespace ZplJet
         public string Id { get; }
     }
 
-    /// <summary>
-    /// Result of <see cref="ZplJetClient.ConvertToUrlAsync"/> — the file is
-    /// hosted by ZPLJet (paid plans) and served via a public link.
-    /// </summary>
+    /// <summary>Hosted result from <see cref="ZplJetClient.ConvertToUrlAsync"/>.</summary>
     public sealed class HostedLabel
     {
         internal HostedLabel(

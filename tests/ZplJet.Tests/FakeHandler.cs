@@ -3,11 +3,7 @@ using System.Text;
 
 namespace ZplJet.Tests;
 
-/// <summary>
-/// Scriptable <see cref="HttpMessageHandler"/> — serves the given responses
-/// in order (repeating the last one). Exception entries are thrown instead
-/// of returned. Records every request (with its body read eagerly).
-/// </summary>
+/// <summary>HTTP handler with scripted responses and captured requests.</summary>
 public sealed class FakeHandler : HttpMessageHandler
 {
     private readonly List<object> _results;
@@ -40,7 +36,6 @@ public sealed class FakeHandler : HttpMessageHandler
         };
     }
 
-    /// <summary>Responses may be served more than once — clone so each is fresh.</summary>
     private static HttpResponseMessage Clone(HttpResponseMessage template)
     {
         var clone = new HttpResponseMessage(template.StatusCode);

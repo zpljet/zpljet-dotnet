@@ -14,11 +14,7 @@ namespace ZplJet
             : base(message, innerException) { }
     }
 
-    /// <summary>
-    /// The request never produced a usable API response — DNS failure,
-    /// connection reset, TLS error, etc. Automatically retried before being
-    /// thrown.
-    /// </summary>
+    /// <summary>A network failure prevented a usable response.</summary>
     public class ApiConnectionException : ZplJetException
     {
         /// <summary>Creates the exception with a message and inner cause.</summary>
@@ -33,12 +29,7 @@ namespace ZplJet
         public ApiTimeoutException(string message) : base(message) { }
     }
 
-    /// <summary>
-    /// An HTTP error response from the API. Every error body has the shape
-    /// <c>{ "error": { "code", "message", …context, "docUrl" } }</c>; the SDK
-    /// maps each stable <c>error.code</c> to a dedicated subclass so you can
-    /// branch with <c>catch</c> clauses instead of string comparison.
-    /// </summary>
+    /// <summary>An HTTP error response from the API.</summary>
     public class ApiException : ZplJetException
     {
         internal ApiException(int status, string message, JsonElement raw) : base(message)
@@ -110,15 +101,31 @@ namespace ZplJet
             raw.ValueKind == JsonValueKind.Object
             && raw.TryGetProperty(name, out JsonElement value)
             && value.ValueKind == JsonValueKind.Number
-                ? value.GetDouble()
+            && value.TryGetDouble(out double parsed)
+            && !double.IsNaN(parsed)
+            && !double.IsInfinity(parsed)
+                ? parsed
                 : (double?)null;
+
+        private protected static TimeSpan? GetRetryAfter(JsonElement raw)
+        {
+            double? seconds = GetNumber(raw, "retryAfter");
+            if (!seconds.HasValue)
+            {
+                return null;
+            }
+            if (seconds.Value <= 0)
+            {
+                return TimeSpan.Zero;
+            }
+            double bounded = seconds.Value >= ZplJetClient.MaxRetryDelaySeconds
+                ? ZplJetClient.MaxRetryDelaySeconds
+                : seconds.Value;
+            return TimeSpan.FromSeconds(bounded);
+        }
     }
 
-    /// <summary>
-    /// 400 <c>invalid_request</c> — the request body failed validation. The
-    /// message is <c>"&lt;param&gt;: &lt;problem&gt;"</c>; <see cref="Param"/>
-    /// names the offending field.
-    /// </summary>
+    /// <summary>400 <c>invalid_request</c> response.</summary>
     public sealed class BadRequestException : ApiException
     {
         internal BadRequestException(int status, string message, JsonElement raw)
@@ -131,10 +138,7 @@ namespace ZplJet
         public string? Param { get; }
     }
 
-    /// <summary>
-    /// 401 <c>missing_api_key</c> / <c>invalid_api_key</c> — check the
-    /// <c>X-API-Key</c> value.
-    /// </summary>
+    /// <summary>401 <c>missing_api_key</c> or <c>invalid_api_key</c> response.</summary>
     public sealed class AuthenticationException : ApiException
     {
         internal AuthenticationException(int status, string message, JsonElement raw)
@@ -173,31 +177,20 @@ namespace ZplJet
         public string? ResetsAt { get; }
     }
 
-    /// <summary>
-    /// 403 <c>hosting_not_allowed</c> / <c>no_retention_enforced</c> — hosted
-    /// URLs are not permitted for this account. Use
-    /// <see cref="ZplJetClient.ConvertAsync"/> instead, or change the
-    /// plan/setting in the dashboard. Branch on <see cref="ApiException.Code"/>
-    /// to tell the two apart.
-    /// </summary>
+    /// <summary>403 <c>hosting_not_allowed</c> or <c>no_retention_enforced</c> response.</summary>
     public sealed class PermissionDeniedException : ApiException
     {
         internal PermissionDeniedException(int status, string message, JsonElement raw)
             : base(status, message, raw) { }
     }
 
-    /// <summary>
-    /// 429 <c>rate_limit_exceeded</c> — too many requests for this API key.
-    /// The SDK retries these automatically (honoring <see cref="RetryAfter"/>)
-    /// before throwing.
-    /// </summary>
+    /// <summary>429 <c>rate_limit_exceeded</c> response.</summary>
     public sealed class RateLimitException : ApiException
     {
         internal RateLimitException(int status, string message, JsonElement raw)
             : base(status, message, raw)
         {
-            double? seconds = GetNumber(raw, "retryAfter");
-            RetryAfter = seconds.HasValue ? TimeSpan.FromSeconds(seconds.Value) : (TimeSpan?)null;
+            RetryAfter = GetRetryAfter(raw);
             RetryAt = GetString(raw, "retryAt");
         }
 
@@ -208,11 +201,7 @@ namespace ZplJet
         public string? RetryAt { get; }
     }
 
-    /// <summary>
-    /// 502 <c>conversion_failed</c> — the rendering engine could not process
-    /// the ZPL. Usually malformed or unsupported commands; not retried
-    /// automatically.
-    /// </summary>
+    /// <summary>502 <c>conversion_failed</c> response.</summary>
     public sealed class ConversionFailedException : ApiException
     {
         internal ConversionFailedException(int status, string message, JsonElement raw)
@@ -225,18 +214,13 @@ namespace ZplJet
         public string? ConversionId { get; }
     }
 
-    /// <summary>
-    /// 503 <c>service_unavailable</c> — render engine temporarily unavailable;
-    /// the request was not charged against quota. Retry after the retry-after
-    /// interval.
-    /// </summary>
+    /// <summary>503 <c>service_unavailable</c> response.</summary>
     public sealed class ServiceUnavailableException : ApiException
     {
         internal ServiceUnavailableException(int status, string message, JsonElement raw)
             : base(status, message, raw)
         {
-            double? seconds = GetNumber(raw, "retryAfter");
-            RetryAfter = seconds.HasValue ? TimeSpan.FromSeconds(seconds.Value) : (TimeSpan?)null;
+            RetryAfter = GetRetryAfter(raw);
         }
 
         /// <summary>How long to wait before retrying.</summary>

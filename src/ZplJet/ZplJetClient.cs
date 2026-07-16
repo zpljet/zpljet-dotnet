@@ -7,25 +7,15 @@ using System.Threading.Tasks;
 
 namespace ZplJet
 {
-    /// <summary>
-    /// ZPLJet API client.
-    /// <code>
-    /// using var zpljet = new ZplJetClient("zpl_…");
-    /// LabelData label = await zpljet.ConvertAsync(new ConvertRequest("^XA^FO50,50^A0N,50,50^FDHello^FS^XZ"));
-    /// await File.WriteAllBytesAsync("label.pdf", label.Data);
-    /// </code>
-    /// Requests that fail with a rate limit (429), a transient server error,
-    /// or a network error are retried automatically with exponential backoff
-    /// (honoring <c>Retry-After</c>). Configure via
-    /// <see cref="ZplJetClientOptions"/>. Thread-safe; create one instance and
-    /// reuse it.
-    /// </summary>
+    /// <summary>Thread-safe ZPLJet API client with automatic retries.</summary>
     public sealed class ZplJetClient : IDisposable
     {
-        /// <summary>SDK version — kept in sync with the package version (enforced by a test).</summary>
+        /// <summary>SDK version.</summary>
         public const string Version = "1.0.0";
 
-        private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(30);
+        internal const int MaxRetryDelaySeconds = 30;
+        private static readonly TimeSpan MaxRetryDelay =
+            TimeSpan.FromSeconds(MaxRetryDelaySeconds);
         private static readonly TimeSpan BaseRetryDelay = TimeSpan.FromMilliseconds(500);
         private const int MaxRetriesCap = 10;
         private static readonly Random Jitter = new Random();
@@ -76,8 +66,6 @@ namespace ZplJet
             }
             Timeout = options.Timeout;
             MaxRetries = Math.Min(options.MaxRetries, MaxRetriesCap);
-            // Per-attempt timeouts are enforced with a CancellationTokenSource,
-            // so the owned client's own timeout must never fire first.
             HttpMessageHandler handler = options.HttpMessageHandler
                 ?? new HttpClientHandler();
             if (handler is HttpClientHandler primaryHandler)
@@ -92,10 +80,7 @@ namespace ZplJet
             };
         }
 
-        /// <summary>
-        /// Converts ZPL and returns the raw file bytes (PDF or PNG). Nothing
-        /// is stored server-side — available on every plan.
-        /// </summary>
+        /// <summary>Converts ZPL to PDF or PNG bytes.</summary>
         /// <exception cref="BadRequestException">the ZPL or parameters failed validation (400)</exception>
         /// <exception cref="AuthenticationException">missing or invalid API key (401)</exception>
         /// <exception cref="QuotaExceededException">monthly quota used up (402)</exception>
@@ -120,11 +105,7 @@ namespace ZplJet
             }
         }
 
-        /// <summary>
-        /// Converts ZPL, hosts the file (paid plans), and returns a public
-        /// link. Files are retained for the account's retention window — a
-        /// dashboard setting, up to the plan's maximum.
-        /// </summary>
+        /// <summary>Converts and hosts ZPL, then returns its public URL.</summary>
         /// <exception cref="PermissionDeniedException">hosting not allowed for this account (403)</exception>
         /// <inheritdoc cref="ConvertAsync" path="/exception"/>
         public async Task<HostedLabel> ConvertToUrlAsync(
@@ -255,7 +236,6 @@ namespace ZplJet
             }
         }
 
-        /// <summary>A single HTTP attempt with its own timeout.</summary>
         private async Task<HttpResponseMessage> SendOnceAsync(
             string path,
             byte[] payload,
@@ -280,7 +260,7 @@ namespace ZplJet
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    throw; // caller cancelled — never retried, never wrapped
+                    throw;
                 }
                 catch (OperationCanceledException)
                 {
@@ -330,7 +310,6 @@ namespace ZplJet
             }
         }
 
-        /// <summary>Parses the structured <c>{"error":{…}}</c> body; tolerates anything else.</summary>
         private static JsonElement ParseErrorBody(byte[] body)
         {
             try
@@ -347,7 +326,7 @@ namespace ZplJet
             }
             catch (JsonException)
             {
-                // Non-JSON body (e.g. a gateway error page) — fall through.
+                // Ignore unstructured error bodies.
             }
             using (JsonDocument empty = JsonDocument.Parse("{}"))
             {
@@ -355,12 +334,6 @@ namespace ZplJet
             }
         }
 
-        /// <summary>
-        /// Whether an error is worth retrying: network failures, timeouts,
-        /// rate limits, and transient 5xx. <c>conversion_failed</c> (502) is
-        /// excluded — it means the engine rejected the ZPL itself, so a retry
-        /// would fail identically.
-        /// </summary>
         private static bool IsRetryable(ZplJetException error)
         {
             if (error is ApiConnectionException)
@@ -375,12 +348,16 @@ namespace ZplJet
             return apiError.Status >= 500 && apiError.Code != "conversion_failed";
         }
 
-        /// <summary>Delay before the next retry, honoring the server's Retry-After.</summary>
         private static TimeSpan RetryDelay(TimeSpan? serverRetryAfter, int attempt)
         {
             if (serverRetryAfter.HasValue)
             {
-                return serverRetryAfter.Value < MaxRetryDelay ? serverRetryAfter.Value : MaxRetryDelay;
+                TimeSpan delay = serverRetryAfter.Value;
+                if (delay < TimeSpan.Zero)
+                {
+                    return TimeSpan.Zero;
+                }
+                return delay < MaxRetryDelay ? delay : MaxRetryDelay;
             }
             double backoffMs = BaseRetryDelay.TotalMilliseconds * Math.Pow(2, attempt);
             double jitterMs;
@@ -392,11 +369,6 @@ namespace ZplJet
             return TimeSpan.FromMilliseconds(delayMs);
         }
 
-        /// <summary>
-        /// Normalizes a <c>Retry-After</c> header to a delay. Handles both the
-        /// delta-seconds form (<see cref="System.Net.Http.Headers.RetryConditionHeaderValue.Delta"/>)
-        /// and the HTTP-date form (<c>Date</c>), matching the other SDKs.
-        /// </summary>
         private static TimeSpan? RetryAfterFromHeader(
             System.Net.Http.Headers.RetryConditionHeaderValue? header)
         {
@@ -416,10 +388,6 @@ namespace ZplJet
             return null;
         }
 
-        /// <summary>
-        /// Refuses to send the API key over plaintext <c>http://</c> to a
-        /// non-loopback host unless <c>AllowInsecureHttp</c> is set.
-        /// </summary>
         private static void AssertSecureBaseUrl(string baseUrl, bool allowInsecureHttp)
         {
             if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri))
