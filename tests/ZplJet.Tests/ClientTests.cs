@@ -66,6 +66,20 @@ public class ClientTests
     }
 
     [Fact]
+    public void RequiresPositiveTimeout()
+    {
+        foreach (TimeSpan timeout in new[] { TimeSpan.Zero, TimeSpan.FromTicks(-1) })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new ZplJetClient(new ZplJetClientOptions
+                {
+                    ApiKey = "zpl_test",
+                    Timeout = timeout,
+                }));
+        }
+    }
+
+    [Fact]
     public void RejectsInsecureRemoteBaseUrl()
     {
         Assert.Throws<ZplJetException>(
@@ -318,6 +332,39 @@ public class ClientTests
 
         Assert.Equal(2, handler.Requests.Count);
         Assert.True(elapsed.Elapsed < TimeSpan.FromMilliseconds(300));
+    }
+
+    [Fact]
+    public async Task NegativeRetryAfterRetriesImmediately()
+    {
+        var handler = new FakeHandler(
+            FakeHandler.ErrorResponse(
+                503,
+                "service_unavailable",
+                "try later",
+                """ "retryAfter":-1 """.Trim()),
+            FakeHandler.PdfResponse());
+        using var client = MakeClient(handler, maxRetries: 1);
+
+        await client.ConvertAsync(new ConvertRequest(Zpl));
+
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task HugeRetryAfterIsCapped()
+    {
+        var handler = new FakeHandler(FakeHandler.ErrorResponse(
+            503,
+            "service_unavailable",
+            "try later",
+            """ "retryAfter":1e100 """.Trim()));
+        using var client = MakeClient(handler);
+
+        var exception = await Assert.ThrowsAsync<ServiceUnavailableException>(
+            () => client.ConvertAsync(new ConvertRequest(Zpl)));
+
+        Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
     }
 
     [Fact]

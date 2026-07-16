@@ -2,16 +2,17 @@ using Xunit;
 
 namespace ZplJet.Tests;
 
-/// <summary>
-/// End-to-end tests against a real ZPLJet API.
-///
-/// Skipped unless ZPLJET_API_KEY is set — they consume real quota:
-/// <code>
-/// ZPLJET_API_KEY=zpl_… dotnet test --filter Category=E2E
-/// </code>
-/// Point them at a local/staging stack with ZPLJET_BASE_URL (e.g.
-/// http://localhost:3000).
-/// </summary>
+internal sealed class E2EFactAttribute : FactAttribute
+{
+    public E2EFactAttribute()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ZPLJET_API_KEY")))
+        {
+            Skip = "ZPLJET_API_KEY not set";
+        }
+    }
+}
+
 public class E2ETests
 {
     private const string Zpl = "^XA^FO50,50^A0N,50,50^FDZPLJet e2e^FS^XZ";
@@ -26,15 +27,10 @@ public class E2ETests
             BaseUrl = BaseUrl ?? "https://api.zpljet.com",
         });
 
-    // xunit has no built-in env-var skip; SkippableFact would add a dependency,
-    // so each test just returns early when no key is configured.
-    private static bool Skipped => string.IsNullOrEmpty(ApiKey);
-
-    [Fact]
+    [E2EFact]
     [Trait("Category", "E2E")]
     public async Task ConvertsZplToPdf()
     {
-        if (Skipped) return;
         using var client = MakeClient();
         LabelData label = await client.ConvertAsync(new ConvertRequest(Zpl));
 
@@ -43,11 +39,10 @@ public class E2ETests
         Assert.Equal("%PDF"u8.ToArray(), label.Data[..4]);
     }
 
-    [Fact]
+    [E2EFact]
     [Trait("Category", "E2E")]
     public async Task ConvertsZplToPng()
     {
-        if (Skipped) return;
         using var client = MakeClient();
         LabelData label = await client.ConvertAsync(
             new ConvertRequest(Zpl) { Format = LabelFormat.Png, Dpmm = Dpmm.D12 });
@@ -56,32 +51,29 @@ public class E2ETests
         Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, label.Data[..4]);
     }
 
-    [Fact]
+    [E2EFact]
     [Trait("Category", "E2E")]
     public async Task RejectsInvalidZpl()
     {
-        if (Skipped) return;
         using var client = MakeClient();
         var exception = await Assert.ThrowsAsync<BadRequestException>(
             () => client.ConvertAsync(new ConvertRequest("not zpl at all")));
         Assert.Equal("zpl", exception.Param);
     }
 
-    [Fact]
+    [E2EFact]
     [Trait("Category", "E2E")]
     public async Task RejectsBadApiKey()
     {
-        if (Skipped) return;
         using var client = MakeClient("zpl_definitely_not_a_real_key");
         await Assert.ThrowsAsync<AuthenticationException>(
             () => client.ConvertAsync(new ConvertRequest(Zpl)));
     }
 
-    [Fact]
+    [E2EFact]
     [Trait("Category", "E2E")]
     public async Task HostsFileOrCleanlyRefusesOnFreePlan()
     {
-        if (Skipped) return;
         using var client = MakeClient();
         try
         {
@@ -92,7 +84,7 @@ public class E2ETests
         }
         catch (PermissionDeniedException)
         {
-            // Free-plan keys can't host — the typed refusal is the correct behavior.
+            return;
         }
     }
 }

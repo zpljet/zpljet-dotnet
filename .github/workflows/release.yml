@@ -1,15 +1,4 @@
-# Publishes to NuGet when a GitHub Release is published (tag like v0.1.0).
-#
-# Setup (one time):
-#   1. nuget.org -> sign in -> API Keys -> Create (glob pattern "ZplJet",
-#      scope: Push new packages and package versions).
-#   2. Add it to this repo: Settings -> Secrets and variables -> Actions ->
-#      New repository secret, name it NUGET_API_KEY.
-#
-# Release flow:
-#   Bump <Version> in src/ZplJet/ZplJet.csproj AND ZplJetClient.Version
-#   (a unit test enforces they match), update CHANGELOG.md, commit, mirror
-#   to this repo, then create a GitHub Release with tag v<version>.
+# Publishes GitHub Releases to NuGet.
 name: Release
 
 on:
@@ -18,10 +7,12 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment: nuget
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
@@ -37,6 +28,12 @@ jobs:
             exit 1
           fi
       - run: dotnet pack src/ZplJet --configuration Release --no-build --output pack
-      - run: dotnet nuget push "pack/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+      - name: Sign in to NuGet
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Publish
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "pack/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
