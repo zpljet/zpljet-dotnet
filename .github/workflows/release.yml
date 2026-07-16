@@ -1,0 +1,42 @@
+# Publishes to NuGet when a GitHub Release is published (tag like v0.1.0).
+#
+# Setup (one time):
+#   1. nuget.org -> sign in -> API Keys -> Create (glob pattern "ZplJet",
+#      scope: Push new packages and package versions).
+#   2. Add it to this repo: Settings -> Secrets and variables -> Actions ->
+#      New repository secret, name it NUGET_API_KEY.
+#
+# Release flow:
+#   Bump <Version> in src/ZplJet/ZplJet.csproj AND ZplJetClient.Version
+#   (a unit test enforces they match), update CHANGELOG.md, commit, mirror
+#   to this repo, then create a GitHub Release with tag v<version>.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build --configuration Release
+      - run: dotnet test --configuration Release --no-build
+      - name: Check tag matches csproj version
+        run: |
+          PKG_VERSION="v$(grep -o '<Version>[^<]*' src/ZplJet/ZplJet.csproj | cut -d'>' -f2)"
+          if [ "$PKG_VERSION" != "${{ github.event.release.tag_name }}" ]; then
+            echo "Tag ${{ github.event.release.tag_name }} != csproj $PKG_VERSION"
+            exit 1
+          fi
+      - run: dotnet pack src/ZplJet --configuration Release --no-build --output pack
+      - run: dotnet nuget push "pack/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}

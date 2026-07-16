@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/examples/">
+    <Project Path="examples/ZplJet.Examples/ZplJet.Examples.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/ZplJet/ZplJet.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZplJet.Tests/ZplJet.Tests.csproj" />
+  </Folder>
+</Solution>
